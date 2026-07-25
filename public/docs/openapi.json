@@ -1,0 +1,850 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Dental Clinic API (الكنج)",
+    "description": "REST API for the dental clinic patient-management system. Token authentication via Laravel Sanctum. All endpoints except `/login` require a `Authorization: Bearer <token>` header.",
+    "version": "1.0.0"
+  },
+  "servers": [
+    { "url": "http://localhost:8000", "description": "Local development" },
+    { "url": "https://lightsalmon-stingray-139704.hostingersite.com", "description": "Hostinger deployment" }
+  ],
+  "tags": [
+    { "name": "Auth", "description": "Login, logout, current user" },
+    { "name": "Patients", "description": "Patient records" },
+    { "name": "Treatments", "description": "Dental treatments per patient" },
+    { "name": "Payments", "description": "Patient payments" },
+    { "name": "Lab Payments", "description": "Lab/prosthetic payments per treatment" },
+    { "name": "Tooth Records", "description": "Dental chart (per-tooth state)" },
+    { "name": "Appointments", "description": "Calendar appointments" },
+    { "name": "Treatment Plans", "description": "Treatment plans with steps" },
+    { "name": "Analytics", "description": "Computed dashboard summary" },
+    { "name": "Settings", "description": "Clinic settings" },
+    { "name": "Import", "description": "Backup JSON import" }
+  ],
+  "security": [{ "bearerAuth": [] }],
+  "paths": {
+    "/api/v1/login": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Log in and obtain an API token",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/LoginInput" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "token": { "type": "string", "example": "1|abcDEF123..." },
+                    "user": { "$ref": "#/components/schemas/User" }
+                  }
+                }
+              }
+            }
+          },
+          "422": { "$ref": "#/components/responses/ValidationError" }
+        }
+      }
+    },
+    "/api/v1/me": {
+      "get": {
+        "tags": ["Auth"],
+        "summary": "Get the authenticated user",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/User" } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      }
+    },
+    "/api/v1/logout": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Revoke the current token",
+        "responses": {
+          "200": {
+            "description": "Logged out",
+            "content": { "application/json": { "schema": { "type": "object", "properties": { "message": { "type": "string" } } } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      }
+    },
+    "/api/v1/patients": {
+      "get": {
+        "tags": ["Patients"],
+        "summary": "List patients (paginated)",
+        "parameters": [
+          { "name": "search", "in": "query", "schema": { "type": "string" }, "description": "Filter by name or phone" },
+          { "name": "per_page", "in": "query", "schema": { "type": "integer", "default": 15 } },
+          { "name": "page", "in": "query", "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": { "type": "array", "items": { "$ref": "#/components/schemas/Patient" } },
+                    "links": { "$ref": "#/components/schemas/PaginationLinks" },
+                    "meta": { "$ref": "#/components/schemas/PaginationMeta" }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      },
+      "post": {
+        "tags": ["Patients"],
+        "summary": "Create a patient",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PatientInput" } } }
+        },
+        "responses": {
+          "201": { "$ref": "#/components/responses/PatientResponse" },
+          "422": { "$ref": "#/components/responses/ValidationError" },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      }
+    },
+    "/api/v1/patients/{patient}": {
+      "parameters": [{ "$ref": "#/components/parameters/PatientId" }],
+      "get": {
+        "tags": ["Patients"],
+        "summary": "Get a patient with treatments, payments, tooth records and x-rays",
+        "responses": {
+          "200": { "$ref": "#/components/responses/PatientResponse" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      },
+      "put": {
+        "tags": ["Patients"],
+        "summary": "Update a patient",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PatientInput" } } } },
+        "responses": {
+          "200": { "$ref": "#/components/responses/PatientResponse" },
+          "422": { "$ref": "#/components/responses/ValidationError" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      },
+      "delete": {
+        "tags": ["Patients"],
+        "summary": "Delete a patient",
+        "responses": {
+          "204": { "$ref": "#/components/responses/NoContent" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/api/v1/patients/{patient}/treatments": {
+      "parameters": [{ "$ref": "#/components/parameters/PatientId" }],
+      "get": {
+        "tags": ["Treatments"],
+        "summary": "List a patient's treatments",
+        "responses": { "200": { "$ref": "#/components/responses/TreatmentListResponse" }, "401": { "$ref": "#/components/responses/Unauthorized" } }
+      },
+      "post": {
+        "tags": ["Treatments"],
+        "summary": "Add a treatment to a patient",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TreatmentInput" } } } },
+        "responses": {
+          "201": { "$ref": "#/components/responses/TreatmentResponse" },
+          "422": { "$ref": "#/components/responses/ValidationError" }
+        }
+      }
+    },
+    "/api/v1/treatments/{treatment}": {
+      "parameters": [{ "$ref": "#/components/parameters/TreatmentId" }],
+      "get": {
+        "tags": ["Treatments"],
+        "summary": "Get a treatment",
+        "responses": { "200": { "$ref": "#/components/responses/TreatmentResponse" }, "404": { "$ref": "#/components/responses/NotFound" } }
+      },
+      "put": {
+        "tags": ["Treatments"],
+        "summary": "Update a treatment",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TreatmentInput" } } } },
+        "responses": { "200": { "$ref": "#/components/responses/TreatmentResponse" }, "422": { "$ref": "#/components/responses/ValidationError" } }
+      },
+      "delete": {
+        "tags": ["Treatments"],
+        "summary": "Delete a treatment",
+        "responses": { "204": { "$ref": "#/components/responses/NoContent" }, "404": { "$ref": "#/components/responses/NotFound" } }
+      }
+    },
+    "/api/v1/patients/{patient}/payments": {
+      "parameters": [{ "$ref": "#/components/parameters/PatientId" }],
+      "get": {
+        "tags": ["Payments"],
+        "summary": "List a patient's payments",
+        "responses": { "200": { "$ref": "#/components/responses/PaymentListResponse" } }
+      },
+      "post": {
+        "tags": ["Payments"],
+        "summary": "Record a payment (optionally linked to a treatment)",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PaymentInput" } } } },
+        "responses": {
+          "201": { "$ref": "#/components/responses/PaymentResponse" },
+          "422": { "$ref": "#/components/responses/ValidationError" }
+        }
+      }
+    },
+    "/api/v1/payments/{payment}": {
+      "parameters": [{ "name": "payment", "in": "path", "required": true, "schema": { "type": "integer" } }],
+      "delete": {
+        "tags": ["Payments"],
+        "summary": "Delete a payment (reverses the linked treatment's paid amount)",
+        "responses": { "204": { "$ref": "#/components/responses/NoContent" }, "404": { "$ref": "#/components/responses/NotFound" } }
+      }
+    },
+    "/api/v1/treatments/{treatment}/lab-payments": {
+      "parameters": [{ "$ref": "#/components/parameters/TreatmentId" }],
+      "get": {
+        "tags": ["Lab Payments"],
+        "summary": "List a treatment's lab payments",
+        "responses": { "200": { "$ref": "#/components/responses/LabPaymentListResponse" } }
+      },
+      "post": {
+        "tags": ["Lab Payments"],
+        "summary": "Record a lab payment for a treatment",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LabPaymentInput" } } } },
+        "responses": {
+          "201": { "$ref": "#/components/responses/LabPaymentResponse" },
+          "422": { "$ref": "#/components/responses/ValidationError" }
+        }
+      }
+    },
+    "/api/v1/lab-payments/{lab_payment}": {
+      "parameters": [{ "name": "lab_payment", "in": "path", "required": true, "schema": { "type": "integer" } }],
+      "delete": {
+        "tags": ["Lab Payments"],
+        "summary": "Delete a lab payment (reverses the treatment's lab paid amount)",
+        "responses": { "204": { "$ref": "#/components/responses/NoContent" }, "404": { "$ref": "#/components/responses/NotFound" } }
+      }
+    },
+    "/api/v1/patients/{patient}/tooth-records": {
+      "parameters": [{ "$ref": "#/components/parameters/PatientId" }],
+      "get": {
+        "tags": ["Tooth Records"],
+        "summary": "List a patient's dental chart",
+        "responses": { "200": { "$ref": "#/components/responses/ToothRecordListResponse" } }
+      },
+      "post": {
+        "tags": ["Tooth Records"],
+        "summary": "Set a tooth's state (upsert by tooth number)",
+        "description": "Creates the tooth record if absent (201) or updates it if present (200). Idempotent per (patient, tooth_number).",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ToothRecordInput" } } } },
+        "responses": {
+          "200": { "$ref": "#/components/responses/ToothRecordResponse" },
+          "201": { "$ref": "#/components/responses/ToothRecordResponse" },
+          "422": { "$ref": "#/components/responses/ValidationError" }
+        }
+      }
+    },
+    "/api/v1/patients/{patient}/tooth-records/{toothNumber}": {
+      "parameters": [
+        { "$ref": "#/components/parameters/PatientId" },
+        { "name": "toothNumber", "in": "path", "required": true, "schema": { "type": "integer" }, "description": "FDI tooth number" }
+      ],
+      "delete": {
+        "tags": ["Tooth Records"],
+        "summary": "Remove a tooth record (reset to healthy)",
+        "responses": { "204": { "$ref": "#/components/responses/NoContent" } }
+      }
+    },
+    "/api/v1/appointments": {
+      "get": {
+        "tags": ["Appointments"],
+        "summary": "List appointments",
+        "parameters": [
+          { "name": "from", "in": "query", "schema": { "type": "string", "format": "date" } },
+          { "name": "to", "in": "query", "schema": { "type": "string", "format": "date" } },
+          { "name": "status", "in": "query", "schema": { "$ref": "#/components/schemas/AppointmentStatus" } },
+          { "name": "patient_id", "in": "query", "schema": { "type": "integer" } }
+        ],
+        "responses": { "200": { "$ref": "#/components/responses/AppointmentListResponse" } }
+      },
+      "post": {
+        "tags": ["Appointments"],
+        "summary": "Create an appointment",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AppointmentInput" } } } },
+        "responses": {
+          "201": { "$ref": "#/components/responses/AppointmentResponse" },
+          "422": { "$ref": "#/components/responses/ValidationError" }
+        }
+      }
+    },
+    "/api/v1/appointments/{appointment}": {
+      "parameters": [{ "name": "appointment", "in": "path", "required": true, "schema": { "type": "integer" } }],
+      "get": {
+        "tags": ["Appointments"],
+        "summary": "Get an appointment",
+        "responses": { "200": { "$ref": "#/components/responses/AppointmentResponse" }, "404": { "$ref": "#/components/responses/NotFound" } }
+      },
+      "put": {
+        "tags": ["Appointments"],
+        "summary": "Update an appointment",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AppointmentInput" } } } },
+        "responses": { "200": { "$ref": "#/components/responses/AppointmentResponse" }, "422": { "$ref": "#/components/responses/ValidationError" } }
+      },
+      "delete": {
+        "tags": ["Appointments"],
+        "summary": "Delete an appointment",
+        "responses": { "204": { "$ref": "#/components/responses/NoContent" }, "404": { "$ref": "#/components/responses/NotFound" } }
+      }
+    },
+    "/api/v1/treatment-plans": {
+      "get": {
+        "tags": ["Treatment Plans"],
+        "summary": "List treatment plans",
+        "parameters": [{ "name": "patient_id", "in": "query", "schema": { "type": "integer" } }],
+        "responses": { "200": { "$ref": "#/components/responses/TreatmentPlanListResponse" } }
+      },
+      "post": {
+        "tags": ["Treatment Plans"],
+        "summary": "Create a treatment plan with steps",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TreatmentPlanInput" } } } },
+        "responses": {
+          "201": { "$ref": "#/components/responses/TreatmentPlanResponse" },
+          "422": { "$ref": "#/components/responses/ValidationError" }
+        }
+      }
+    },
+    "/api/v1/treatment-plans/{treatment_plan}": {
+      "parameters": [{ "name": "treatment_plan", "in": "path", "required": true, "schema": { "type": "integer" } }],
+      "get": {
+        "tags": ["Treatment Plans"],
+        "summary": "Get a treatment plan",
+        "responses": { "200": { "$ref": "#/components/responses/TreatmentPlanResponse" }, "404": { "$ref": "#/components/responses/NotFound" } }
+      },
+      "put": {
+        "tags": ["Treatment Plans"],
+        "summary": "Update a treatment plan (replaces steps when provided)",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TreatmentPlanInput" } } } },
+        "responses": { "200": { "$ref": "#/components/responses/TreatmentPlanResponse" }, "422": { "$ref": "#/components/responses/ValidationError" } }
+      },
+      "delete": {
+        "tags": ["Treatment Plans"],
+        "summary": "Delete a treatment plan",
+        "responses": { "204": { "$ref": "#/components/responses/NoContent" }, "404": { "$ref": "#/components/responses/NotFound" } }
+      }
+    },
+    "/api/v1/analytics/summary": {
+      "get": {
+        "tags": ["Analytics"],
+        "summary": "Dashboard summary (revenue, new patients, treatment types, gender split, pending payments)",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": { "application/json": { "schema": { "type": "object", "properties": { "data": { "$ref": "#/components/schemas/AnalyticsSummary" } } } } }
+          }
+        }
+      }
+    },
+    "/api/v1/settings": {
+      "get": {
+        "tags": ["Settings"],
+        "summary": "Get clinic settings",
+        "responses": {
+          "200": { "description": "OK", "content": { "application/json": { "schema": { "type": "object", "properties": { "data": { "$ref": "#/components/schemas/Settings" } } } } } }
+        }
+      },
+      "put": {
+        "tags": ["Settings"],
+        "summary": "Update clinic settings",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Settings" } } } },
+        "responses": {
+          "200": { "description": "OK", "content": { "application/json": { "schema": { "type": "object", "properties": { "data": { "$ref": "#/components/schemas/Settings" } } } } } },
+          "422": { "$ref": "#/components/responses/ValidationError" }
+        }
+      }
+    },
+    "/api/v1/import": {
+      "post": {
+        "tags": ["Import"],
+        "summary": "Import a frontend backup JSON",
+        "description": "Send either a multipart `file` upload or a JSON body with a `data` object matching the frontend backup shape. Idempotent via legacy ids.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": { "type": "object", "properties": { "file": { "type": "string", "format": "binary" } } }
+            },
+            "application/json": {
+              "schema": { "type": "object", "properties": { "data": { "type": "object", "description": "The backup bundle (patients, appointments, settings, ...)" } } }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Imported",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": { "type": "string" },
+                    "imported": {
+                      "type": "object",
+                      "properties": {
+                        "patients": { "type": "integer" },
+                        "treatments": { "type": "integer" },
+                        "payments": { "type": "integer" },
+                        "lab_payments": { "type": "integer" },
+                        "tooth_records": { "type": "integer" },
+                        "xrays": { "type": "integer" },
+                        "appointments": { "type": "integer" },
+                        "treatment_plans": { "type": "integer" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": { "$ref": "#/components/responses/ValidationError" }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": { "type": "http", "scheme": "bearer", "description": "Sanctum personal access token" }
+    },
+    "parameters": {
+      "PatientId": { "name": "patient", "in": "path", "required": true, "schema": { "type": "integer" }, "description": "Patient id" },
+      "TreatmentId": { "name": "treatment", "in": "path", "required": true, "schema": { "type": "integer" }, "description": "Treatment id" }
+    },
+    "responses": {
+      "Unauthorized": {
+        "description": "Unauthenticated",
+        "content": { "application/json": { "schema": { "type": "object", "properties": { "message": { "type": "string", "example": "Unauthenticated." } } } } }
+      },
+      "NotFound": {
+        "description": "Resource not found",
+        "content": { "application/json": { "schema": { "type": "object", "properties": { "message": { "type": "string" } } } } }
+      },
+      "NoContent": { "description": "Deleted (no content)" },
+      "ValidationError": {
+        "description": "Validation failed",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ValidationError" } } }
+      },
+      "PatientResponse": {
+        "description": "A patient",
+        "content": { "application/json": { "schema": { "type": "object", "properties": { "data": { "$ref": "#/components/schemas/Patient" } } } } }
+      },
+      "TreatmentResponse": {
+        "description": "A treatment",
+        "content": { "application/json": { "schema": { "type": "object", "properties": { "data": { "$ref": "#/components/schemas/Treatment" } } } } }
+      },
+      "TreatmentListResponse": {
+        "description": "Treatments",
+        "content": { "application/json": { "schema": { "type": "object", "properties": { "data": { "type": "array", "items": { "$ref": "#/components/schemas/Treatment" } } } } } }
+      },
+      "PaymentResponse": {
+        "description": "A payment",
+        "content": { "application/json": { "schema": { "type": "object", "properties": { "data": { "$ref": "#/components/schemas/Payment" } } } } }
+      },
+      "PaymentListResponse": {
+        "description": "Payments",
+        "content": { "application/json": { "schema": { "type": "object", "properties": { "data": { "type": "array", "items": { "$ref": "#/components/schemas/Payment" } } } } } }
+      },
+      "LabPaymentResponse": {
+        "description": "A lab payment",
+        "content": { "application/json": { "schema": { "type": "object", "properties": { "data": { "$ref": "#/components/schemas/LabPayment" } } } } }
+      },
+      "LabPaymentListResponse": {
+        "description": "Lab payments",
+        "content": { "application/json": { "schema": { "type": "object", "properties": { "data": { "type": "array", "items": { "$ref": "#/components/schemas/LabPayment" } } } } } }
+      },
+      "ToothRecordResponse": {
+        "description": "A tooth record",
+        "content": { "application/json": { "schema": { "type": "object", "properties": { "data": { "$ref": "#/components/schemas/ToothRecord" } } } } }
+      },
+      "ToothRecordListResponse": {
+        "description": "Tooth records",
+        "content": { "application/json": { "schema": { "type": "object", "properties": { "data": { "type": "array", "items": { "$ref": "#/components/schemas/ToothRecord" } } } } } }
+      },
+      "AppointmentResponse": {
+        "description": "An appointment",
+        "content": { "application/json": { "schema": { "type": "object", "properties": { "data": { "$ref": "#/components/schemas/Appointment" } } } } }
+      },
+      "AppointmentListResponse": {
+        "description": "Appointments",
+        "content": { "application/json": { "schema": { "type": "object", "properties": { "data": { "type": "array", "items": { "$ref": "#/components/schemas/Appointment" } } } } } }
+      },
+      "TreatmentPlanResponse": {
+        "description": "A treatment plan",
+        "content": { "application/json": { "schema": { "type": "object", "properties": { "data": { "$ref": "#/components/schemas/TreatmentPlan" } } } } }
+      },
+      "TreatmentPlanListResponse": {
+        "description": "Treatment plans",
+        "content": { "application/json": { "schema": { "type": "object", "properties": { "data": { "type": "array", "items": { "$ref": "#/components/schemas/TreatmentPlan" } } } } } }
+      }
+    },
+    "schemas": {
+      "Currency": { "type": "string", "enum": ["SYP", "USD", "EUR"] },
+      "Gender": { "type": "string", "enum": ["male", "female"] },
+      "HealthStatus": { "type": "string", "enum": ["healthy", "sick"] },
+      "Disease": { "type": "string", "enum": ["diabetes", "heart", "pressure", "surgery", "allergy", "bleeding", "osteoporosis", "thyroid", "kidney", "liver", "asthma", "pregnancy", "cancer", "other"] },
+      "ToothState": { "type": "string", "enum": ["healthy", "caries", "filled", "crown", "extracted", "bridge", "implant", "rct", "missing"] },
+      "AppointmentStatus": { "type": "string", "enum": ["pending", "completed", "cancelled"] },
+      "PlanStepStatus": { "type": "string", "enum": ["pending", "done", "cancelled"] },
+      "User": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "name": { "type": "string" },
+          "email": { "type": "string", "format": "email" }
+        }
+      },
+      "LoginInput": {
+        "type": "object",
+        "required": ["email", "password"],
+        "properties": {
+          "email": { "type": "string", "format": "email", "example": "admin@dental.clinic" },
+          "password": { "type": "string", "format": "password", "example": "password" },
+          "device_name": { "type": "string", "example": "web" }
+        }
+      },
+      "CurrencyBucket": {
+        "type": "object",
+        "properties": {
+          "total": { "type": "number" },
+          "paid": { "type": "number" },
+          "remaining": { "type": "number" }
+        }
+      },
+      "Patient": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "legacy_id": { "type": "integer", "nullable": true },
+          "firstname": { "type": "string" },
+          "fathername": { "type": "string" },
+          "lastname": { "type": "string", "nullable": true },
+          "full_name": { "type": "string" },
+          "gender": { "allOf": [{ "$ref": "#/components/schemas/Gender" }], "nullable": true },
+          "age": { "type": "integer", "nullable": true },
+          "phone": { "type": "string" },
+          "address": { "type": "string", "nullable": true },
+          "notes": { "type": "string", "nullable": true },
+          "health_status": { "allOf": [{ "$ref": "#/components/schemas/HealthStatus" }], "nullable": true },
+          "disease": { "allOf": [{ "$ref": "#/components/schemas/Disease" }], "nullable": true },
+          "surgery": { "type": "boolean" },
+          "disease_notes": { "type": "string", "nullable": true },
+          "currency": { "$ref": "#/components/schemas/Currency" },
+          "treatments": { "type": "array", "items": { "$ref": "#/components/schemas/Treatment" } },
+          "payments": { "type": "array", "items": { "$ref": "#/components/schemas/Payment" } },
+          "tooth_records": { "type": "array", "items": { "$ref": "#/components/schemas/ToothRecord" } },
+          "xrays": { "type": "array", "items": { "$ref": "#/components/schemas/Xray" } },
+          "currency_totals": { "type": "object", "additionalProperties": { "$ref": "#/components/schemas/CurrencyBucket" } },
+          "created_at": { "type": "string", "format": "date-time" },
+          "updated_at": { "type": "string", "format": "date-time" }
+        }
+      },
+      "PatientInput": {
+        "type": "object",
+        "required": ["firstname", "fathername", "phone"],
+        "properties": {
+          "firstname": { "type": "string", "example": "سارة" },
+          "fathername": { "type": "string", "example": "محمد" },
+          "lastname": { "type": "string", "nullable": true },
+          "gender": { "$ref": "#/components/schemas/Gender" },
+          "age": { "type": "integer", "example": 34 },
+          "phone": { "type": "string", "example": "0955123456" },
+          "address": { "type": "string" },
+          "notes": { "type": "string" },
+          "health_status": { "$ref": "#/components/schemas/HealthStatus" },
+          "disease": { "$ref": "#/components/schemas/Disease" },
+          "surgery": { "type": "boolean" },
+          "disease_notes": { "type": "string" },
+          "currency": { "$ref": "#/components/schemas/Currency" }
+        }
+      },
+      "Treatment": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "patient_id": { "type": "integer" },
+          "name": { "type": "string" },
+          "treatment_date": { "type": "string", "format": "date", "nullable": true },
+          "tooth": { "type": "string", "nullable": true },
+          "cost": { "type": "number" },
+          "paid": { "type": "number" },
+          "remaining": { "type": "number" },
+          "currency": { "$ref": "#/components/schemas/Currency" },
+          "notes": { "type": "string", "nullable": true },
+          "has_lab": { "type": "boolean" },
+          "lab_cost": { "type": "number" },
+          "lab_paid": { "type": "number" },
+          "lab_remaining": { "type": "number" },
+          "lab_currency": { "$ref": "#/components/schemas/Currency" },
+          "lab_details": { "type": "string", "nullable": true },
+          "lab_payments": { "type": "array", "items": { "$ref": "#/components/schemas/LabPayment" } }
+        }
+      },
+      "TreatmentInput": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": { "type": "string", "example": "حشو" },
+          "treatment_date": { "type": "string", "format": "date" },
+          "tooth": { "type": "string", "example": "16" },
+          "cost": { "type": "number", "example": 50000 },
+          "paid": { "type": "number", "example": 20000 },
+          "currency": { "$ref": "#/components/schemas/Currency" },
+          "notes": { "type": "string" },
+          "has_lab": { "type": "boolean" },
+          "lab_cost": { "type": "number" },
+          "lab_paid": { "type": "number" },
+          "lab_currency": { "$ref": "#/components/schemas/Currency" },
+          "lab_details": { "type": "string" }
+        }
+      },
+      "Payment": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "patient_id": { "type": "integer" },
+          "treatment_id": { "type": "integer", "nullable": true },
+          "amount": { "type": "number" },
+          "currency": { "$ref": "#/components/schemas/Currency" },
+          "paid_at": { "type": "string", "format": "date" },
+          "note": { "type": "string", "nullable": true }
+        }
+      },
+      "PaymentInput": {
+        "type": "object",
+        "required": ["amount"],
+        "properties": {
+          "treatment_id": { "type": "integer", "nullable": true, "description": "Must belong to the same patient" },
+          "amount": { "type": "number", "example": 20000 },
+          "currency": { "$ref": "#/components/schemas/Currency" },
+          "paid_at": { "type": "string", "format": "date" },
+          "note": { "type": "string" }
+        }
+      },
+      "LabPayment": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "treatment_id": { "type": "integer" },
+          "amount": { "type": "number" },
+          "currency": { "$ref": "#/components/schemas/Currency" },
+          "paid_at": { "type": "string", "format": "date" },
+          "note": { "type": "string", "nullable": true }
+        }
+      },
+      "LabPaymentInput": {
+        "type": "object",
+        "required": ["amount"],
+        "properties": {
+          "amount": { "type": "number", "example": 4000 },
+          "currency": { "$ref": "#/components/schemas/Currency" },
+          "paid_at": { "type": "string", "format": "date" },
+          "note": { "type": "string" }
+        }
+      },
+      "ToothRecord": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "patient_id": { "type": "integer" },
+          "tooth_number": { "type": "integer", "example": 16 },
+          "state": { "$ref": "#/components/schemas/ToothState" },
+          "state_label": { "type": "string", "example": "حشو" },
+          "notes": { "type": "string", "nullable": true }
+        }
+      },
+      "ToothRecordInput": {
+        "type": "object",
+        "required": ["tooth_number", "state"],
+        "properties": {
+          "tooth_number": { "type": "integer", "example": 16, "description": "FDI number (11-18, 21-28, 31-38, 41-48)" },
+          "state": { "$ref": "#/components/schemas/ToothState" },
+          "notes": { "type": "string" }
+        }
+      },
+      "Appointment": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "patient_id": { "type": "integer" },
+          "patient_name": { "type": "string" },
+          "type": { "type": "string" },
+          "appointment_date": { "type": "string", "format": "date" },
+          "appointment_time": { "type": "string", "example": "09:00" },
+          "duration": { "type": "integer", "example": 30 },
+          "notes": { "type": "string", "nullable": true },
+          "status": { "$ref": "#/components/schemas/AppointmentStatus" },
+          "status_label": { "type": "string" }
+        }
+      },
+      "AppointmentInput": {
+        "type": "object",
+        "required": ["patient_id", "type", "appointment_date", "appointment_time"],
+        "properties": {
+          "patient_id": { "type": "integer" },
+          "type": { "type": "string", "example": "فحص" },
+          "appointment_date": { "type": "string", "format": "date" },
+          "appointment_time": { "type": "string", "example": "10:30" },
+          "duration": { "type": "integer", "example": 30 },
+          "notes": { "type": "string" },
+          "status": { "$ref": "#/components/schemas/AppointmentStatus" }
+        }
+      },
+      "PlanStep": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "treatment_plan_id": { "type": "integer" },
+          "name": { "type": "string" },
+          "tooth": { "type": "string", "nullable": true },
+          "step_date": { "type": "string", "format": "date", "nullable": true },
+          "status": { "$ref": "#/components/schemas/PlanStepStatus" },
+          "status_label": { "type": "string" },
+          "description": { "type": "string", "nullable": true },
+          "position": { "type": "integer" }
+        }
+      },
+      "PlanStepInput": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": { "type": "string", "example": "خلع" },
+          "tooth": { "type": "string" },
+          "step_date": { "type": "string", "format": "date" },
+          "status": { "$ref": "#/components/schemas/PlanStepStatus" },
+          "description": { "type": "string" }
+        }
+      },
+      "TreatmentPlan": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "patient_id": { "type": "integer" },
+          "patient_name": { "type": "string" },
+          "doctor": { "type": "string", "nullable": true },
+          "diagnosis": { "type": "string", "nullable": true },
+          "instructions": { "type": "string", "nullable": true },
+          "total_cost": { "type": "number" },
+          "currency": { "$ref": "#/components/schemas/Currency" },
+          "duration": { "type": "string", "nullable": true },
+          "plan_date": { "type": "string", "format": "date" },
+          "steps": { "type": "array", "items": { "$ref": "#/components/schemas/PlanStep" } }
+        }
+      },
+      "TreatmentPlanInput": {
+        "type": "object",
+        "required": ["patient_id", "plan_date"],
+        "properties": {
+          "patient_id": { "type": "integer" },
+          "doctor": { "type": "string" },
+          "diagnosis": { "type": "string" },
+          "instructions": { "type": "string" },
+          "total_cost": { "type": "number" },
+          "currency": { "$ref": "#/components/schemas/Currency" },
+          "duration": { "type": "string" },
+          "plan_date": { "type": "string", "format": "date" },
+          "steps": { "type": "array", "items": { "$ref": "#/components/schemas/PlanStepInput" } }
+        }
+      },
+      "Settings": {
+        "type": "object",
+        "properties": {
+          "clinic_name": { "type": "string", "nullable": true },
+          "doctor_email": { "type": "string", "format": "email", "nullable": true },
+          "theme": { "type": "string", "enum": ["light", "dark"] }
+        }
+      },
+      "AnalyticsSummary": {
+        "type": "object",
+        "properties": {
+          "totals": {
+            "type": "object",
+            "properties": {
+              "patients": { "type": "integer" },
+              "treatments": { "type": "integer" },
+              "appointments": { "type": "integer" }
+            }
+          },
+          "revenue_by_month": {
+            "type": "array",
+            "items": { "type": "object", "properties": { "month": { "type": "string", "example": "2026-07" }, "currency": { "$ref": "#/components/schemas/Currency" }, "total": { "type": "number" } } }
+          },
+          "new_patients_by_month": {
+            "type": "array",
+            "items": { "type": "object", "properties": { "month": { "type": "string" }, "count": { "type": "integer" } } }
+          },
+          "treatments_by_type": {
+            "type": "array",
+            "items": { "type": "object", "properties": { "name": { "type": "string" }, "count": { "type": "integer" } } }
+          },
+          "gender_split": {
+            "type": "object",
+            "properties": { "male": { "type": "integer" }, "female": { "type": "integer" } }
+          },
+          "pending_payments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "patient_id": { "type": "integer" },
+                "name": { "type": "string" },
+                "phone": { "type": "string" },
+                "currency_totals": { "type": "object", "additionalProperties": { "$ref": "#/components/schemas/CurrencyBucket" } }
+              }
+            }
+          }
+        }
+      },
+      "PaginationLinks": {
+        "type": "object",
+        "properties": {
+          "first": { "type": "string", "nullable": true },
+          "last": { "type": "string", "nullable": true },
+          "prev": { "type": "string", "nullable": true },
+          "next": { "type": "string", "nullable": true }
+        }
+      },
+      "PaginationMeta": {
+        "type": "object",
+        "properties": {
+          "current_page": { "type": "integer" },
+          "from": { "type": "integer", "nullable": true },
+          "last_page": { "type": "integer" },
+          "path": { "type": "string" },
+          "per_page": { "type": "integer" },
+          "to": { "type": "integer", "nullable": true },
+          "total": { "type": "integer" }
+        }
+      },
+      "ValidationError": {
+        "type": "object",
+        "properties": {
+          "message": { "type": "string" },
+          "errors": { "type": "object", "additionalProperties": { "type": "array", "items": { "type": "string" } } }
+        }
+      }
+    }
+  }
+}
