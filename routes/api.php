@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\V1\AnalyticsController;
 use App\Http\Controllers\Api\V1\AppointmentController;
 use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\ExportController;
 use App\Http\Controllers\Api\V1\ImportController;
 use App\Http\Controllers\Api\V1\LabPaymentController;
 use App\Http\Controllers\Api\V1\PatientController;
@@ -41,5 +42,6 @@ Route::prefix('v1')->group(function (): void {
         Route::put('settings', [SettingController::class, 'update']);
 
         Route::post('import', ImportController::class);
+        Route::get('export', ExportController::class);
     });
 });
